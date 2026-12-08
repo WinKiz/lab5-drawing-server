@@ -7,7 +7,7 @@ start(_, _) ->
 
 prep_stop(State) ->
     % Stop new requests and close sockets before taking the final snapshot.
-    _ = cowboy:stop_listener(draw_http),
+    _ = supervisor:terminate_child(draw_sup, draw_web),
     _ = draw_store:save(),
     State.
 
