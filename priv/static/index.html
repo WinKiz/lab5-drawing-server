@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Общий холст</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Общий холст</h1>
+    <form id="login">
+      <label>Имя <input id="name" maxlength="32" required></label>
+      <button>Подключиться</button>
+    </form>
+    <p id="status" role="status">Введите имя, чтобы рисовать.</p>
+    <div id="palette" aria-label="Палитра"></div>
+    <canvas id="canvas" width="128" height="128" aria-label="Холст"></canvas>
+  </main>
+</body>
+</html>

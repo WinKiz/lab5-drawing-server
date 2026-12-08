@@ -1,0 +1,10 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px system-ui, sans-serif; background: #edf2f9; color: #17243b; }
+main { max-width: 640px; margin: auto; padding: 24px; }
+form, #palette { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+input, button { font: inherit; border: 1px solid #8794a9; border-radius: 6px; padding: 6px 10px; }
+#palette button { width: 30px; height: 30px; padding: 0; }
+#palette [aria-pressed="true"] { outline: 2px solid #16283d; outline-offset: 2px; }
+canvas { display: block; width: 100%; margin-top: 16px; border: 1px solid #8794a9;
+  background: white; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
+#status { min-height: 1.5em; }
