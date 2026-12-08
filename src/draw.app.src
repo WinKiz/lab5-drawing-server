@@ -1,0 +1,8 @@
+{application, draw, [
+    {description, "Collaborative pixel drawing"},
+    {vsn, "1.0.0"},
+    {applications, [kernel, stdlib, cowboy]},
+    {registered, [draw_sup, draw_registry, draw_store, draw_tile_sup, draw_conn_sup]},
+    {mod, {draw_app, []}},
+    {modules, []}
+]}.
