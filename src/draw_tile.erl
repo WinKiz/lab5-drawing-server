@@ -5,19 +5,26 @@
 
 -record(tile, {key, size, pixels, subscribers = #{}, version = 0}).
 
+% Запускает процесс тайла с заданными координатами.
 start_link(Key) -> gen_server:start_link(?MODULE, Key, []).
+% Просит тайл изменить пиксель и ждёт ответа.
 set_pixel(Pid, X, Y, Color, Name, Id) ->
     gen_server:call(Pid, {pixel, X, Y, Color, Name, Id}).
+% Подписывает процесс на изменения тайла.
 subscribe(Pid, Subscriber) -> gen_server:call(Pid, {subscribe, Subscriber}).
+% Отправляет запрос на отписку от изменений тайла.
 unsubscribe(Pid, Subscriber) -> gen_server:cast(Pid, {unsubscribe, Subscriber}).
+% Запрашивает версию и пиксели тайла с ограничением времени ожидания.
 snapshot(Pid, Timeout) -> gen_server:call(Pid, snapshot, Timeout).
 
+% Загружает пиксели тайла и регистрирует его адрес.
 init(Key) ->
     {_, _, Size} = draw_app:dimensions(),
     Pixels = draw_store:load_tile(Key),
     ok = draw_registry:register_tile(Key, self()),
     {ok, #tile{key = Key, size = Size, pixels = Pixels}}.
 
+% Обрабатывает запись пикселя, подписку и запрос снимка.
 handle_call({pixel, X, Y, Color, Name, Id}, _, State = #tile{size = Size})
   when is_integer(X), X >= 0, X < Size, is_integer(Y), Y >= 0, Y < Size,
        is_integer(Color), Color >= 0, Color =< 15 ->
@@ -42,9 +49,12 @@ handle_call({subscribe, Pid}, _, State = #tile{subscribers = Subs}) ->
 handle_call(snapshot, _, State = #tile{version = Version, pixels = Pixels}) ->
     {reply, {Version, Pixels}, State}.
 
+% Обрабатывает отписку от тайла.
 handle_cast({unsubscribe, Pid}, State) -> {noreply, remove(Pid, State)}.
+% Удаляет подписчика после завершения его процесса.
 handle_info({'DOWN', _, process, Pid, _}, State) -> {noreply, remove(Pid, State)}.
 
+% Удаляет подписчика и снимает монитор его процесса.
 remove(Pid, State = #tile{subscribers = Subs}) ->
     case maps:take(Pid, Subs) of
         {Ref, Remaining} ->
@@ -53,6 +63,7 @@ remove(Pid, State = #tile{subscribers = Subs}) ->
         error -> State
     end.
 
+% Отправляет изменение подписчику или завершает перегруженную сессию.
 notify(Pid, Version, Update) ->
     case process_info(Pid, message_queue_len) of
         {message_queue_len, N} when N < 128 -> Pid ! {pixel, self(), Version, Update};

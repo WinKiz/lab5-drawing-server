@@ -5,18 +5,22 @@
 
 -record(conn, {socket, name, tiles = [], versions = #{}, credits, last_ms}).
 
+% Запускает процесс сессии клиента.
 start_link(Socket) -> gen_server:start_link(?MODULE, Socket, []).
 
+% Наблюдает за сокетом и задаёт начальный запас лимита рисования.
 init(Socket) ->
     monitor(process, Socket),
     {ok, #conn{socket = Socket, credits = draw_app:get(burst, 40) * 1000,
                last_ms = erlang:monotonic_time(millisecond)}}.
 
+% Проверяет размер сообщения и передаёт запрос на обработку.
 handle_cast({text, Text}, State) when byte_size(Text) > 4096 ->
     {noreply, fail(message_too_large, <<"maximum message size is 4096 bytes">>, State)};
 handle_cast({text, Text}, State) ->
     {noreply, request(decode(Text), State)}.
 
+% Пересылает актуальные изменения или завершает сессию при потере сокета или тайла.
 handle_info({pixel, Tile, Version, Update}, State = #conn{versions = Versions}) ->
     case maps:find(Tile, Versions) of
         {ok, Seen} when Version > Seen ->
@@ -28,13 +32,16 @@ handle_info({'DOWN', _, process, _, _}, State) ->
     % The socket closed or a tile restarted. A reconnect gets a fresh snapshot.
     {stop, normal, State}.
 
+% Отписывает завершающуюся сессию от тайлов.
 terminate(_, #conn{tiles = Tiles}) ->
     lists:foreach(fun({_, Pid}) -> draw_tile:unsubscribe(Pid, self()) end, Tiles).
 
+% Преобразует JSON в данные Erlang и обнаруживает ошибку разбора.
 decode(Text) ->
     try json:decode(Text)
     catch error:_ -> invalid_json end.
 
+% Обрабатывает команды клиента и проверяет порядок входа.
 request(invalid_json, State) ->
     fail(bad_json, <<"invalid JSON">>, State);
 request(#{<<"type">> := <<"join">>, <<"name">> := Name}, State = #conn{name = undefined}) ->
@@ -66,6 +73,7 @@ request(#{<<"type">> := <<"resync">>}, State) ->
 request(_, State) ->
     fail(bad_request, <<"unknown type or invalid fields">>, State).
 
+% Проверяет длину и допустимые символы имени.
 valid_name(Name) when is_binary(Name) ->
     case unicode:characters_to_list(Name) of
         Chars when is_list(Chars), length(Chars) >= 1, length(Chars) =< 32 ->
@@ -75,6 +83,7 @@ valid_name(Name) when is_binary(Name) ->
     end;
 valid_name(_) -> false.
 
+% Проверяет координаты и цвет запрошенного пикселя.
 validate_pixel(#{<<"x">> := X, <<"y">> := Y, <<"color">> := Color} = Pixel)
   when is_integer(X), is_integer(Y) ->
     {Width, Height, _} = draw_app:dimensions(),
@@ -88,6 +97,7 @@ validate_pixel(#{<<"x">> := X, <<"y">> := Y, <<"color">> := Color} = Pixel)
     end;
 validate_pixel(_) -> {error, bad_request, <<"expected integer x and y and a color">>}.
 
+% Подписывает клиента на тайлы и отправляет приветствие и снимок.
 join(Name, State) ->
     Id = integer_to_binary(erlang:unique_integer([positive, monotonic])),
     Tiles = [subscribe(Key) || Key <- draw_tile_sup:keys()],
@@ -96,12 +106,14 @@ join(Name, State) ->
            height => Height, tileSize => TileSize, palette => palette()}, State),
     send_snapshot(State#conn{name = Name, tiles = Tiles}).
 
+% Подписывает сессию на тайл и наблюдает за его процессом.
 subscribe(Key) ->
     Pid = draw_registry:tile(Key),
     monitor(process, Pid),
     ok = draw_tile:subscribe(Pid, self()),
     {Key, Pid}.
 
+% Собирает полный снимок холста и отправляет клиенту.
 send_snapshot(State = #conn{tiles = Tiles}) ->
     {Width, Height, Size} = draw_app:dimensions(),
     Captures = [{Key, Pid, draw_tile:snapshot(Pid, 1000)} || {Key, Pid} <- Tiles],
@@ -113,10 +125,12 @@ send_snapshot(State = #conn{tiles = Tiles}) ->
            pixels => base64:encode(Bytes)}, State),
     State#conn{versions = Versions}.
 
+% Находит цвет пикселя по координатам в снимках тайлов.
 pixel_at(X, Y, Size, Tiles) ->
     Tile = maps:get({X div Size, Y div Size}, Tiles),
     maps:get({X rem Size, Y rem Size}, Tile, 0).
 
+% Проверяет лимит рисования и передаёт пиксели нужным тайлам.
 apply_pixels(Pixels, State = #conn{credits = Credits, last_ms = Last, name = Name}) ->
     Now = erlang:monotonic_time(millisecond),
     Available = min(draw_app:get(burst, 40) * 1000,
@@ -134,10 +148,12 @@ apply_pixels(Pixels, State = #conn{credits = Credits, last_ms = Last, name = Nam
         false -> fail(rate_limited, <<"too many pixels">>, Updated)
     end.
 
+% Отправляет клиенту сообщение об ошибке.
 fail(Code, Message, State) ->
     send(#{type => error, code => Code, message => Message}, State),
     State.
 
+% Кодирует ответ в JSON и передаёт его WebSocket-процессу.
 send(Value, #conn{socket = Socket}) ->
     case process_info(Socket, message_queue_len) of
         {message_queue_len, N} when N < 128 ->
@@ -146,10 +162,12 @@ send(Value, #conn{socket = Socket}) ->
         undefined -> exit(normal)
     end.
 
+% Возвращает палитру из 16 цветов.
 palette() ->
     [<<"#ffffff">>, <<"#000000">>, <<"#ff0000">>, <<"#ff8800">>,
      <<"#ffee00">>, <<"#99dd00">>, <<"#00aa44">>, <<"#00bbcc">>,
      <<"#2288ff">>, <<"#0033aa">>, <<"#7733cc">>, <<"#ee55aa">>,
      <<"#884422">>, <<"#777777">>, <<"#bbbbbb">>, <<"#ffcc99">>].
 
+% Отклоняет неподдерживаемые синхронные запросы.
 handle_call(_, _, State) -> {reply, {error, unsupported_call}, State}.
