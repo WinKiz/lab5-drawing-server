@@ -1,7 +1,7 @@
 -module(draw_store).
 -behaviour(gen_server).
 -export([start_link/0, save/0, load_tile/1]).
--export([init/1, handle_call/3, handle_info/2]).
+-export([init/1, handle_call/3, handle_cast/2, handle_info/2]).
 
 start_link() -> gen_server:start_link({local, ?MODULE}, ?MODULE, [], []).
 save() -> gen_server:call(?MODULE, save, infinity).
@@ -55,3 +55,5 @@ write_snapshot(Path) ->
 read_tile(Key) ->
     {_, Pixels} = draw_tile:snapshot(draw_registry:tile(Key), 500),
     {Key, Pixels}.
+
+handle_cast(_, State) -> {noreply, State}.

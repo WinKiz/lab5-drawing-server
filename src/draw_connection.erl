@@ -1,7 +1,7 @@
 -module(draw_connection).
 -behaviour(gen_server).
 -export([start_link/1]).
--export([init/1, handle_cast/2, handle_info/2, terminate/2]).
+-export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2]).
 
 -record(conn, {socket, name, tiles = [], versions = #{}, credits, last_ms}).
 
@@ -24,10 +24,8 @@ handle_info({pixel, Tile, Version, Update}, State = #conn{versions = Versions}) 
             {noreply, State#conn{versions = Versions#{Tile => Version}}};
         _ -> {noreply, State}
     end;
-handle_info({'DOWN', _, process, Socket, _}, State = #conn{socket = Socket}) ->
-    {stop, normal, State};
 handle_info({'DOWN', _, process, _, _}, State) ->
-    % Reconnecting subscribes the client to the new tile and sends its snapshot.
+    % The socket closed or a tile restarted. A reconnect gets a fresh snapshot.
     {stop, normal, State}.
 
 terminate(_, #conn{tiles = Tiles}) ->
@@ -50,13 +48,13 @@ request(#{<<"type">> := Type}, State = #conn{name = undefined})
   when Type =:= <<"pixel">>; Type =:= <<"pixels">>; Type =:= <<"resync">> ->
     fail(not_joined, <<"send join first">>, State);
 request(#{<<"type">> := <<"pixel">>} = Pixel, State) ->
-    case validate(Pixel) of
+    case validate_pixel(Pixel) of
         {ok, Valid} -> apply_pixels([Valid], State);
         {error, Code, Message} -> fail(Code, Message, State)
     end;
 request(#{<<"type">> := <<"pixels">>, <<"changes">> := Changes}, State)
   when is_list(Changes), length(Changes) >= 1, length(Changes) =< 40 ->
-    Results = [validate(Pixel) || Pixel <- Changes],
+    Results = [validate_pixel(Pixel) || Pixel <- Changes],
     case lists:keyfind(error, 1, Results) of
         {error, Code, Message} -> fail(Code, Message, State);
         false -> apply_pixels([Pixel || {ok, Pixel} <- Results], State)
@@ -77,7 +75,7 @@ valid_name(Name) when is_binary(Name) ->
     end;
 valid_name(_) -> false.
 
-validate(#{<<"x">> := X, <<"y">> := Y, <<"color">> := Color} = Pixel)
+validate_pixel(#{<<"x">> := X, <<"y">> := Y, <<"color">> := Color} = Pixel)
   when is_integer(X), is_integer(Y) ->
     {Width, Height, _} = draw_app:dimensions(),
     if
@@ -88,11 +86,10 @@ validate(#{<<"x">> := X, <<"y">> := Y, <<"color">> := Color} = Pixel)
         true ->
             {ok, {X, Y, Color, maps:get(<<"id">>, Pixel, undefined)}}
     end;
-validate(_) -> {error, bad_request, <<"expected integer x and y and a color">>}.
+validate_pixel(_) -> {error, bad_request, <<"expected integer x and y and a color">>}.
 
 join(Name, State) ->
     Id = integer_to_binary(erlang:unique_integer([positive, monotonic])),
-    ok = draw_registry:player(<<"p-", Id/binary>>, self()),
     Tiles = [subscribe(Key) || Key <- draw_tile_sup:keys()],
     {Width, Height, TileSize} = draw_app:dimensions(),
     send(#{type => welcome, playerId => <<"p-", Id/binary>>, width => Width,
@@ -154,3 +151,5 @@ palette() ->
      <<"#ffee00">>, <<"#99dd00">>, <<"#00aa44">>, <<"#00bbcc">>,
      <<"#2288ff">>, <<"#0033aa">>, <<"#7733cc">>, <<"#ee55aa">>,
      <<"#884422">>, <<"#777777">>, <<"#bbbbbb">>, <<"#ffcc99">>].
+
+handle_call(_, _, State) -> {reply, {error, unsupported_call}, State}.

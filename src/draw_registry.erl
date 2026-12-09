@@ -1,12 +1,11 @@
 -module(draw_registry).
 -behaviour(gen_server).
--export([start_link/0, register_tile/2, tile/1, player/2]).
--export([init/1, handle_call/3, handle_info/2]).
+-export([start_link/0, register_tile/2, tile/1]).
+-export([init/1, handle_call/3, handle_cast/2]).
 
 start_link() -> gen_server:start_link({local, ?MODULE}, ?MODULE, [], []).
 
 register_tile(Key, Pid) -> gen_server:call(?MODULE, {tile, Key, Pid}).
-player(Id, Pid) -> gen_server:call(?MODULE, {player, Id, Pid}).
 
 tile(Key) ->
     case ets:lookup(?MODULE, {tile, Key}) of
@@ -21,20 +20,10 @@ tile(Key) ->
 
 init([]) ->
     ets:new(?MODULE, [named_table, protected, {read_concurrency, true}]),
-    {ok, #{}}.
+    {ok, undefined}.
 
-handle_call({tile, Key, Pid}, _, Players) ->
+handle_call({tile, Key, Pid}, _, State) ->
     ets:insert(?MODULE, {{tile, Key}, Pid}),
-    {reply, ok, Players};
-handle_call({player, Id, Pid}, _, Players) ->
-    Ref = monitor(process, Pid),
-    ets:insert(?MODULE, {{player, Id}, Pid}),
-    {reply, ok, Players#{Ref => Id}}.
+    {reply, ok, State}.
 
-handle_info({'DOWN', Ref, process, _, _}, Players) ->
-    case maps:take(Ref, Players) of
-        {Id, Remaining} ->
-            ets:delete(?MODULE, {player, Id}),
-            {noreply, Remaining};
-        error -> {noreply, Players}
-    end.
+handle_cast(_, State) -> {noreply, State}.
