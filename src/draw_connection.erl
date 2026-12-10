@@ -21,6 +21,7 @@ handle_cast({text, Text}, State) ->
     {noreply, request(decode(Text), State)}.
 
 % Пересылает актуальные изменения или завершает сессию при потере сокета или тайла.
+% Tile — адрес тайла, Version пришла от тайла, Seen хранится в сессии.
 handle_info({pixel, Tile, Version, Update}, State = #conn{versions = Versions}) ->
     case maps:find(Tile, Versions) of
         {ok, Seen} when Version > Seen ->
@@ -107,6 +108,7 @@ join(Name, State) ->
     send_snapshot(State#conn{name = Name, tiles = Tiles}).
 
 % Подписывает сессию на тайл и наблюдает за его процессом.
+% Key — координаты тайла, Pid — его адрес, self() — адрес сессии.
 subscribe(Key) ->
     Pid = draw_registry:tile(Key),
     monitor(process, Pid),
@@ -126,6 +128,7 @@ send_snapshot(State = #conn{tiles = Tiles}) ->
     State#conn{versions = Versions}.
 
 % Находит цвет пикселя по координатам в снимках тайлов.
+% Tiles здесь — таблица снимков, X и Y — координаты всего холста.
 pixel_at(X, Y, Size, Tiles) ->
     Tile = maps:get({X div Size, Y div Size}, Tiles),
     maps:get({X rem Size, Y rem Size}, Tile, 0).
