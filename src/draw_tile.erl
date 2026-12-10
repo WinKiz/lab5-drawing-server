@@ -8,6 +8,7 @@
 % Запускает процесс тайла с заданными координатами.
 start_link(Key) -> gen_server:start_link(?MODULE, Key, []).
 % Просит тайл изменить пиксель и ждёт ответа.
+% Pid — адрес тайла, X и Y — координаты внутри него.
 set_pixel(Pid, X, Y, Color, Name, Id) ->
     gen_server:call(Pid, {pixel, X, Y, Color, Name, Id}).
 % Подписывает процесс на изменения тайла.
@@ -40,6 +41,7 @@ handle_call({pixel, X, Y, Color, Name, Id}, _, State = #tile{size = Size})
     {reply, ok, State#tile{pixels = Pixels, version = Next}};
 handle_call({pixel, _, _, _, _, _}, _, State) ->
     {reply, {error, invalid_pixel}, State};
+% Здесь Pid — адрес подписчика (Subscriber из subscribe/2).
 handle_call({subscribe, Pid}, _, State = #tile{subscribers = Subs}) ->
     New = case maps:is_key(Pid, Subs) of
         true -> Subs;
@@ -64,6 +66,7 @@ remove(Pid, State = #tile{subscribers = Subs}) ->
     end.
 
 % Отправляет изменение подписчику или завершает перегруженную сессию.
+% Pid — адрес подписчика, self() — адрес тайла.
 notify(Pid, Version, Update) ->
     case process_info(Pid, message_queue_len) of
         {message_queue_len, N} when N < 128 -> Pid ! {pixel, self(), Version, Update};
