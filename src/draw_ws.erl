@@ -7,6 +7,7 @@ init(Req, _) ->
     {cowboy_websocket, Req, undefined, #{max_frame_size => 4096}}.
 
 % Запускает сессию клиента и наблюдает за ней.
+% self() — адрес WebSocket, Pid — адрес новой сессии.
 websocket_init(_) ->
     {ok, Pid} = draw_conn_sup:start_connection(self()),
     {[], {Pid, monitor(process, Pid)}}.
